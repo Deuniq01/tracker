@@ -1,4 +1,11 @@
-import { kv } from '@vercel/kv';
+import { Redis } from '@upstash/redis';
+
+// The Vercel Marketplace Upstash integration injects either of these
+// env var pairs depending on integration version — support both.
+const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+
+const kv = new Redis({ url, token });
 
 const ALLOWED_KEYS = { state: 'tracker:state', history: 'tracker:history' };
 

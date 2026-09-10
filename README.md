@@ -4,11 +4,14 @@
 
 1. Push this folder to a GitHub repo (or use `vercel` CLI directly from this folder).
 2. In the Vercel dashboard, import the project.
-3. In your Vercel project → **Storage** tab → **Create Database** → choose **KV** → connect it to this project.
-   This automatically adds the `KV_REST_API_URL` / `KV_REST_API_TOKEN` env vars — no manual config needed.
+3. In your Vercel project → **Storage** tab → **Browse Storage** → under **Marketplace Database Providers**,
+   choose **Upstash** (this replaced the old standalone "KV" product — same underlying tech) → create a
+   Redis database → connect it to this project. This auto-injects `KV_REST_API_URL` / `KV_REST_API_TOKEN`
+   (or `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN`, depending on integration version — the code
+   checks for both) — no manual config needed.
 4. Deploy (or redeploy so the new env vars are picked up).
 
-That's it — `/api/kv.js` reads and writes through `@vercel/kv`, and `public/index.html` is the app itself,
+That's it — `/api/kv.js` reads and writes through `@upstash/redis`, and `public/index.html` is the app itself,
 synced across any device that opens your deployed URL.
 
 ## Files
