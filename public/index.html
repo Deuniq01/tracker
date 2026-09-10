@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Application Queue</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+  :root{
+    --bg:#F5F6F4; --surface:#FFFFFF; --line:#E2E5E1; --ink:#16211C; --muted:#66756E;
+    --accent:#2A6F63; --accent-ink:#173D36; --accent-bg:#E7F0EC;
+    --red:#B7433B; --red-bg:#FBEAE8; --amber:#B0741F; --amber-bg:#FBF1DF;
+    --green:#2E8B57; --green-bg:#E6F4EB; --violet:#6A4C93; --violet-bg:#EFE8F5;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); }
+  #app-root{
+    font-family:'IBM Plex Sans', sans-serif; background:var(--bg); color:var(--ink);
+    padding:28px 20px 60px; min-height:100vh; max-width:760px; margin:0 auto;
+  }
+  .mono{ font-family:'IBM Plex Mono', monospace; }
+  .header{ margin-bottom:22px; }
+  .header h1{ font-size:22px; font-weight:700; margin:0 0 4px; letter-spacing:-0.01em; }
+  .header .week{ font-size:13px; color:var(--muted); }
+  .header .week input{ font-family:'IBM Plex Sans', sans-serif; border:none; background:transparent; color:var(--accent-ink); font-weight:600; font-size:13px; cursor:pointer; }
+  .sync-note{ font-size:11.5px; color:var(--muted); margin-top:4px; }
+  .sync-note.err{ color:var(--red); }
+  .progress-wrap{ margin-top:14px; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .progress-row{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  .progress-row .label{ font-size:12px; color:var(--muted); }
+  .progress-row .value{ font-size:15px; font-weight:600; }
+  .bar-track{ height:6px; background:var(--line); border-radius:99px; overflow:hidden; }
+  .bar-fill{ height:100%; background:var(--accent); border-radius:99px; transition:width 0.35s ease; }
+  .tabs{ display:flex; gap:4px; margin:20px 0 14px; border-bottom:1px solid var(--line); }
+  .tab-btn{ font-family:'IBM Plex Sans', sans-serif; background:none; border:none; padding:8px 4px; margin-right:18px; font-size:13px; font-weight:600; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; }
+  .tab-btn.active{ color:var(--ink); border-bottom-color:var(--accent); }
+
+  .add-panel{ background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:16px; }
+  .add-row{ display:flex; gap:8px; }
+  .add-row input[type=text]{ flex:1; font-family:'IBM Plex Sans', sans-serif; padding:10px 12px; border:1px solid var(--line); border-radius:8px; font-size:13px; background:var(--bg); color:var(--ink); }
+  .add-row input[type=number]{ width:66px; font-family:'IBM Plex Mono', monospace; padding:10px 8px; border:1px solid var(--line); border-radius:8px; font-size:13px; background:var(--bg); color:var(--ink); text-align:center; }
+  .add-row input:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .add-row button{ font-family:'IBM Plex Sans', sans-serif; background:var(--accent); color:#fff; border:none; border-radius:8px; padding:0 16px; font-size:13px; font-weight:600; cursor:pointer; }
+  .add-row button:hover{ background:var(--accent-ink); }
+  .add-hint{ font-size:11px; color:var(--muted); margin-top:6px; }
+  .add-hint.warn{ color:var(--red); }
+
+  .section-label{ font-size:11px; font-weight:700; color:var(--muted); margin:14px 0 6px 2px; }
+
+  .list{ display:flex; flex-direction:column; gap:6px; }
+  .row{ display:flex; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 12px; flex-wrap:wrap; }
+  .row.pinned{ border-color:var(--accent); background:var(--accent-bg); }
+  .row.swapped{ border-color:var(--violet); }
+
+  .num-badge{ width:26px; text-align:center; font-size:11px; color:var(--muted); flex-shrink:0; padding:2px 0; border-radius:5px; background:var(--bg); }
+  .dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .dot.zero{ background:var(--red); } .dot.mid{ background:var(--amber); } .dot.done{ background:var(--green); }
+
+  .name-wrap{ flex:1; min-width:120px; display:flex; flex-direction:column; }
+  .name{ font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bench-tag{ font-size:10.5px; color:var(--violet); margin-top:2px; }
+
+  .count-controls{ display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  .step-btn{ width:26px; height:26px; border-radius:6px; border:1px solid var(--line); background:var(--surface); color:var(--ink); font-size:14px; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .step-btn:hover{ background:var(--bg); }
+  .step-btn:disabled{ opacity:0.35; cursor:not-allowed; }
+  .count-input{ width:44px; text-align:center; font-size:13px; font-weight:600; padding:5px 2px; border-radius:6px; border:1px solid transparent; font-family:'IBM Plex Mono', monospace; }
+  .count-input:focus{ outline:2px solid var(--accent); outline-offset:1px; border-color:transparent; }
+  .count-input.zero{ background:var(--red-bg); color:var(--red); }
+  .count-input.mid{ background:var(--amber-bg); color:var(--amber); }
+  .count-input.done{ background:var(--green-bg); color:var(--green); }
+
+  .icon-btn{ background:none; border:none; font-size:15px; cursor:pointer; padding:4px 5px; flex-shrink:0; color:var(--muted); }
+  .icon-btn.active{ color:var(--accent); }
+  .icon-btn:hover{ color:var(--accent-ink); }
+  .icon-btn.danger:hover{ color:var(--red); }
+  .icon-btn.violet{ color:var(--violet); }
+
+  .swap-panel{ width:100%; display:flex; gap:8px; margin-top:8px; }
+  .swap-panel input{ flex:1; font-family:'IBM Plex Sans', sans-serif; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:12.5px; }
+  .swap-panel button{ font-family:'IBM Plex Sans', sans-serif; border:none; border-radius:8px; padding:0 12px; font-size:12px; font-weight:600; cursor:pointer; }
+  .swap-go{ background:var(--violet); color:#fff; }
+  .swap-cancel{ background:none; border:1px solid var(--line); color:var(--ink); }
+
+  .bench-list{ width:100%; margin-top:8px; display:flex; flex-direction:column; gap:5px; }
+  .bench-item{ display:flex; justify-content:space-between; align-items:center; background:var(--violet-bg); border-radius:6px; padding:6px 10px; font-size:12px; }
+  .bench-item button{ font-family:'IBM Plex Sans', sans-serif; background:var(--violet); color:#fff; border:none; border-radius:6px; padding:3px 10px; font-size:11.5px; cursor:pointer; }
+
+  .confirm-bar{ display:flex; align-items:center; gap:8px; font-size:12.5px; flex-shrink:0; }
+  .confirm-bar span{ color:var(--muted); }
+  .confirm-yes{ background:var(--red); color:#fff; border:none; border-radius:6px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+  .confirm-no{ background:none; border:1px solid var(--line); border-radius:6px; padding:4px 10px; font-size:12px; cursor:pointer; color:var(--ink); }
+
+  .empty{ text-align:center; padding:40px 20px; color:var(--muted); font-size:13px; background:var(--surface); border:1px dashed var(--line); border-radius:10px; }
+  .footer-actions{ margin-top:22px; display:flex; justify-content:center; }
+  .archive-btn{ font-family:'IBM Plex Sans', sans-serif; background:var(--surface); border:1px solid var(--line); color:var(--ink); padding:10px 18px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; }
+  .archive-btn:hover{ border-color:var(--accent); color:var(--accent-ink); }
+  .archive-confirm{ background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:16px; text-align:center; font-size:13px; }
+  .archive-confirm p{ margin:0 0 12px; color:var(--muted); }
+  .archive-confirm .actions{ display:flex; gap:10px; justify-content:center; }
+
+  .history-week{ background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+  .history-week h3{ margin:0 0 10px; font-size:13px; font-weight:700; }
+  .history-line{ display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; border-bottom:1px solid var(--bg); }
+  .history-line:last-child{ border-bottom:none; }
+  .history-line .n{ color:var(--muted); }
+
+  .alltime-row{ display:grid; grid-template-columns:1fr auto auto auto; gap:14px; align-items:center; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin-bottom:6px; font-size:12.5px; }
+  .alltime-row.header-row{ color:var(--muted); font-weight:600; background:none; border:none; padding:0 14px; }
+  .alltime-row .num{ text-align:right; min-width:36px; }
+
+  .loading{ text-align:center; padding:60px 20px; color:var(--muted); font-size:13px; }
+  @media (prefers-reduced-motion: reduce){ .bar-fill{ transition:none; } }
+</style>
+</head>
+<body>
+<div id="app-root"><div class="loading">Loading tracker…</div></div>
+
+<script>
+(function(){
+  const TARGET = 10;
+
+  const SEED_ACCOUNTS = [
+    [1,"ifydiv2009@yahoo.com"],[2,"emmaoteh15@gmail.com"],[3,"ojeabulumaureen@gmail.com"],
+    [4,"Otiphill@yahoo.com"],[5,"idowudimu@gmail.com"],[6,"Idongesitedagha@gmail.com"],
+    [7,"mariamomolola888@gmail.com"],[8,"adediranelumaro@gmail.com"],[9,"khadijatolokodana2480@gmail.com"],
+    [10,"zainabomolayo1021@gmail.com"],[11,"aocangel@yahoo.com"],[12,"ohanejeebere@gmail.com"],
+    [13,"orahchima@yahoo.com"],[14,"Stellaaruoture25@gmail.com"],[15,"alexandranesy88care@gmail.com"],
+    [16,"ekarchi1212@gmail.com"],[17,"Asquare53@yahoo.co.uk"],[18,"u.onekutu@gmail.com"],
+    [19,"Millicentfrimpong706@gmail.com"],[20,"ujuezeifeoma@gmail.com"],[21,"mhodanu3@gmail.com"]
+  ];
+
+  function uid(){ return 'a_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+  function todayISO(){ return new Date().toISOString().slice(0,10); }
+  function formatDate(iso){
+    const d = new Date(iso + 'T00:00:00');
+    return d.toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' });
+  }
+
+  let state = null;      // { weekStart, accounts: [{id,number,name,count,pinned,pinnedAt,bench:[{name,count}]}] }
+  let history = [];
+  let activeTab = 'queue';
+  let confirmingRemoveId = null;
+  let confirmingArchive = false;
+  let swappingId = null;
+  let swapValue = '';
+  let newAccountName = '';
+  let newAccountNumber = '';
+  let syncError = null;
+  let saving = false;
+
+  async function apiGet(key){
+    const res = await fetch('/api/kv?key=' + key);
+    if(!res.ok) throw new Error('fetch failed');
+    const data = await res.json();
+    return data.value;
+  }
+  async function apiSet(key, value){
+    const res = await fetch('/api/kv', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ key, value })
+    });
+    if(!res.ok) throw new Error('save failed');
+  }
+
+  async function loadState(){
+    try{
+      const remoteState = await apiGet('state');
+      const remoteHistory = await apiGet('history');
+      state = remoteState || {
+        weekStart: todayISO(),
+        accounts: SEED_ACCOUNTS.map(([number,name]) => ({ id: uid(), number, name, count:0, pinned:false, pinnedAt:0, bench:[] }))
+      };
+      history = remoteHistory || [];
+      if(!remoteState) await saveState();
+      syncError = null;
+    }catch(e){
+      syncError = 'Could not reach the sync API — check that Vercel KV is connected to this deployment.';
+      state = state || { weekStart: todayISO(), accounts: [] };
+      history = history || [];
+    }
+  }
+
+  async function saveState(){
+    saving = true; render();
+    try{ await apiSet('state', state); syncError = null; }
+    catch(e){ syncError = 'Could not save — changes may not sync to other devices.'; }
+    saving = false; render();
+  }
+  async function saveHistory(){
+    try{ await apiSet('history', history); }
+    catch(e){ syncError = 'Could not save history.'; }
+  }
+
+  function statusClass(count){
+    if(count <= 0) return 'zero';
+    if(count < TARGET) return 'mid';
+    return 'done';
+  }
+
+  function numberTaken(n){
+    return state.accounts.some(a => a.number === n);
+  }
+  function nextFreeNumber(){
+    let n = 1;
+    while(numberTaken(n)) n++;
+    return n;
+  }
+
+  function sortedAccounts(){
+    const withIndex = state.accounts.map((a,i) => ({ ...a, _i:i }));
+    const pinned = withIndex.filter(a => a.pinned).sort((a,b) => b.pinnedAt - a.pinnedAt);
+    const rest = withIndex.filter(a => !a.pinned).sort((a,b) => a.count - b.count || a._i - b._i);
+    return { pinned, rest };
+  }
+
+  async function addAccount(name, numberStr){
+    const trimmed = name.trim();
+    if(!trimmed) return;
+    let num = parseInt(numberStr, 10);
+    if(!Number.isFinite(num) || num < 1) num = nextFreeNumber();
+    if(numberTaken(num)){
+      addWarning = `Number ${num} is already in use — pick another, or use Swap on that row instead.`;
+      render();
+      return;
+    }
+    state.accounts.push({ id: uid(), number:num, name:trimmed, count:0, pinned:false, pinnedAt:0, bench:[] });
+    newAccountName = ''; newAccountNumber = ''; addWarning = null;
+    await saveState();
+    render();
+  }
+  let addWarning = null;
+
+  async function removeAccount(id){
+    state.accounts = state.accounts.filter(a => a.id !== id);
+    confirmingRemoveId = null;
+    await saveState();
+    render();
+  }
+
+  async function setCount(id, value){
+    const v = Math.max(0, Math.floor(Number(value) || 0));
+    state.accounts = state.accounts.map(a => a.id === id ? { ...a, count:v } : a);
+    await saveState();
+    render();
+  }
+  async function bumpCount(id, delta){
+    const acc = state.accounts.find(a => a.id === id);
+    if(!acc) return;
+    await setCount(id, acc.count + delta);
+  }
+
+  async function togglePin(id){
+    state.accounts = state.accounts.map(a => a.id === id
+      ? { ...a, pinned: !a.pinned, pinnedAt: !a.pinned ? Date.now() : 0 }
+      : a);
+    await saveState();
+    render();
+  }
+
+  async function swapAccount(id, newName){
+    const trimmed = newName.trim();
+    if(!trimmed) return;
+    state.accounts = state.accounts.map(a => {
+      if(a.id !== id) return a;
+      const bench = [{ name:a.name, count:a.count }, ...a.bench];
+      return { ...a, name:trimmed, count:0, bench };
+    });
+    swappingId = null; swapValue = '';
+    await saveState();
+    render();
+  }
+
+  async function restoreFromBench(id, benchIdx){
+    state.accounts = state.accounts.map(a => {
+      if(a.id !== id) return a;
+      const entry = a.bench[benchIdx];
+      if(!entry) return a;
+      const newBench = [{ name:a.name, count:a.count }, ...a.bench.filter((_,i) => i !== benchIdx)];
+      return { ...a, name:entry.name, count:entry.count, bench:newBench };
+    });
+    await saveState();
+    render();
+  }
+
+  async function archiveAndReset(){
+    const ws = state.weekStart;
+    state.accounts.forEach(a => history.push({ weekStart: ws, name:a.name, count:a.count }));
+    await saveHistory();
+    state.accounts = state.accounts.map(a => ({ ...a, count:0, pinned:false, pinnedAt:0 }));
+    state.weekStart = todayISO();
+    confirmingArchive = false;
+    await saveState();
+    render();
+  }
+
+  function groupHistoryByWeek(){
+    const map = new Map();
+    history.forEach(h => { if(!map.has(h.weekStart)) map.set(h.weekStart, []); map.get(h.weekStart).push(h); });
+    return Array.from(map.entries()).sort((a,b) => b[0].localeCompare(a[0]));
+  }
+  function allTimeTotals(){
+    const map = new Map();
+    history.forEach(h => {
+      if(!map.has(h.name)) map.set(h.name, { total:0, weeks:0 });
+      const rec = map.get(h.name); rec.total += h.count; rec.weeks += 1;
+    });
+    return Array.from(map.entries())
+      .map(([name, rec]) => ({ name, total:rec.total, weeks:rec.weeks, avg: rec.weeks ? rec.total/rec.weeks : 0 }))
+      .sort((a,b) => b.total - a.total);
+  }
+
+  function el(tag, attrs, children){
+    const e = document.createElement(tag);
+    if(attrs){
+      Object.entries(attrs).forEach(([k,v]) => {
+        if(k === 'class') e.className = v;
+        else if(k === 'text') e.textContent = v;
+        else if(k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+        else e.setAttribute(k, v);
+      });
+    }
+    (children || []).forEach(c => { if(c) e.appendChild(c); });
+    return e;
+  }
+
+  function renderHeader(){
+    const totalDone = state.accounts.reduce((s,a) => s + a.count, 0);
+    const totalTarget = state.accounts.length * TARGET;
+    const pct = totalTarget ? Math.min(100, (totalDone/totalTarget)*100) : 0;
+
+    return el('div', { class:'header' }, [
+      el('h1', { text:'Application Queue' }),
+      el('div', { class:'week' }, [
+        document.createTextNode('Week of '),
+        (function(){
+          const input = el('input', { type:'date', value: state.weekStart });
+          input.addEventListener('change', async (e) => { state.weekStart = e.target.value; await saveState(); render(); });
+          return input;
+        })()
+      ]),
+      el('div', { class:'sync-note' + (syncError ? ' err' : ''), text: syncError ? syncError : (saving ? 'Syncing…' : 'Synced') }),
+      el('div', { class:'progress-wrap' }, [
+        el('div', { class:'progress-row' }, [
+          el('span', { class:'label', text:'This week' }),
+          el('span', { class:'value mono', text:`${totalDone} / ${totalTarget}` })
+        ]),
+        el('div', { class:'bar-track' }, [ el('div', { class:'bar-fill', style:`width:${pct}%` }) ])
+      ])
+    ]);
+  }
+
+  function renderTabs(){
+    const tabs = [['queue','Queue'], ['history','History'], ['alltime','All-Time']];
+    const wrap = el('div', { class:'tabs' });
+    tabs.forEach(([key,label]) => {
+      wrap.appendChild(el('button', {
+        class:'tab-btn' + (activeTab === key ? ' active' : ''), text:label,
+        onclick: () => { activeTab = key; confirmingRemoveId = null; confirmingArchive = false; swappingId = null; render(); }
+      }));
+    });
+    return wrap;
+  }
+
+  function renderAddPanel(){
+    const nameInput = el('input', { type:'text', placeholder:'Account email', value:newAccountName });
+    nameInput.addEventListener('input', e => { newAccountName = e.target.value; });
+    const numInput = el('input', { type:'number', min:'1', placeholder:String(nextFreeNumber()) , value:newAccountNumber });
+    numInput.addEventListener('input', e => { newAccountNumber = e.target.value; });
+    const btn = el('button', { text:'Add', onclick: () => addAccount(nameInput.value, numInput.value) });
+    const row = el('div', { class:'add-row' }, [nameInput, numInput, btn]);
+    const hint = el('div', {
+      class:'add-hint' + (addWarning ? ' warn' : ''),
+      text: addWarning || `Leave the number blank to auto-assign #${nextFreeNumber()}, or choose any free number.`
+    });
+    return el('div', { class:'add-panel' }, [row, hint]);
+  }
+
+  function renderRow(a, isPinned){
+    const cls = statusClass(a.count);
+    const numStr = String(a.number).padStart(2,'0');
+    const rowClasses = 'row' + (isPinned ? ' pinned' : '') + (a.bench.length ? ' swapped' : '');
+
+    const nameBlock = el('div', { class:'name-wrap' }, [
+      el('span', { class:'name', text:a.name, title:a.name }),
+      a.bench.length ? el('span', { class:'bench-tag', text:`${a.bench.length} account(s) on bench` }) : null
+    ]);
+
+    let rightControls;
+    if(confirmingRemoveId === a.id){
+      rightControls = el('div', { class:'confirm-bar' }, [
+        el('span', { text:'Remove?' }),
+        el('button', { class:'confirm-yes', text:'Yes', onclick: () => removeAccount(a.id) }),
+        el('button', { class:'confirm-no', text:'Cancel', onclick: () => { confirmingRemoveId = null; render(); } })
+      ]);
+    } else {
+      const minus = el('button', { class:'step-btn', text:'−', onclick: () => bumpCount(a.id, -1) });
+      if(a.count <= 0) minus.disabled = true;
+      const plus = el('button', { class:'step-btn', text:'+', onclick: () => bumpCount(a.id, 1) });
+      const countInput = el('input', { class:`count-input ${cls} mono`, type:'number', min:'0', value:String(a.count) });
+      countInput.addEventListener('change', e => setCount(a.id, e.target.value));
+      countInput.addEventListener('blur', e => setCount(a.id, e.target.value));
+      const pinBtn = el('button', {
+        class:'icon-btn' + (a.pinned ? ' active' : ''), text: a.pinned ? '★' : '☆',
+        title: a.pinned ? 'Unpin from top' : 'Bring to top',
+        onclick: () => togglePin(a.id)
+      });
+      const swapBtn = el('button', {
+        class:'icon-btn violet', text:'⇄', title:'Swap in a different account temporarily',
+        onclick: () => { swappingId = swappingId === a.id ? null : a.id; swapValue=''; render(); }
+      });
+      const removeBtn = el('button', {
+        class:'icon-btn danger', text:'✕', 'aria-label':'Remove account',
+        onclick: () => { confirmingRemoveId = a.id; render(); }
+      });
+      rightControls = el('div', { class:'count-controls' }, [minus, countInput, plus, pinBtn, swapBtn, removeBtn]);
+    }
+
+    const rowEl = el('div', { class:rowClasses }, [
+      el('span', { class:'num-badge mono', text:numStr }),
+      el('span', { class:`dot ${cls}` }),
+      nameBlock,
+      rightControls
+    ]);
+
+    if(swappingId === a.id){
+      const input = el('input', { type:'text', placeholder:'New account for this slot (e.g. name@email.com)' });
+      input.addEventListener('input', e => { swapValue = e.target.value; });
+      const go = el('button', { class:'swap-go', text:'Swap in', onclick: () => swapAccount(a.id, input.value) });
+      const cancel = el('button', { class:'swap-cancel', text:'Cancel', onclick: () => { swappingId = null; render(); } });
+      rowEl.appendChild(el('div', { class:'swap-panel' }, [input, go, cancel]));
+    }
+
+    if(a.bench.length){
+      const benchWrap = el('div', { class:'bench-list' });
+      a.bench.forEach((entry, idx) => {
+        benchWrap.appendChild(el('div', { class:'bench-item' }, [
+          el('span', { text:`${entry.name} (${entry.count} logged)` }),
+          el('button', { text:'Restore', onclick: () => restoreFromBench(a.id, idx) })
+        ]));
+      });
+      rowEl.appendChild(benchWrap);
+    }
+
+    return rowEl;
+  }
+
+  function renderQueue(){
+    const wrap = el('div');
+    wrap.appendChild(renderAddPanel());
+
+    const { pinned, rest } = sortedAccounts();
+    if(pinned.length === 0 && rest.length === 0){
+      wrap.appendChild(el('div', { class:'empty', text:'No accounts yet — add one above to start your queue.' }));
+      return wrap;
+    }
+
+    if(pinned.length){
+      wrap.appendChild(el('div', { class:'section-label', text:'Priority' }));
+      const pinList = el('div', { class:'list' });
+      pinned.forEach(a => pinList.appendChild(renderRow(a, true)));
+      wrap.appendChild(pinList);
+      wrap.appendChild(el('div', { class:'section-label', text:'Queue' }));
+    }
+
+    const list = el('div', { class:'list' });
+    rest.forEach(a => list.appendChild(renderRow(a, false)));
+    wrap.appendChild(list);
+
+    const footer = el('div', { class:'footer-actions' });
+    if(confirmingArchive){
+      footer.appendChild(el('div', { class:'archive-confirm' }, [
+        el('p', { text:'This logs the current week to History and resets every count to 0 (pins are cleared too; benches stay intact). Continue?' }),
+        el('div', { class:'actions' }, [
+          el('button', { class:'confirm-yes', text:'Archive & reset', onclick: archiveAndReset }),
+          el('button', { class:'confirm-no', text:'Cancel', onclick: () => { confirmingArchive = false; render(); } })
+        ])
+      ]));
+    } else {
+      footer.appendChild(el('button', {
+        class:'archive-btn', text:'Archive week & start new week',
+        onclick: () => { confirmingArchive = true; render(); }
+      }));
+    }
+    wrap.appendChild(footer);
+    return wrap;
+  }
+
+  function renderHistory(){
+    const wrap = el('div');
+    const weeks = groupHistoryByWeek();
+    if(weeks.length === 0){
+      wrap.appendChild(el('div', { class:'empty', text:'No archived weeks yet.' }));
+      return wrap;
+    }
+    weeks.forEach(([weekStart, entries]) => {
+      const total = entries.reduce((s,e) => s + e.count, 0);
+      const box = el('div', { class:'history-week' }, [ el('h3', { text:`Week of ${formatDate(weekStart)} — ${total} total` }) ]);
+      entries.slice().sort((a,b) => b.count - a.count).forEach(e => {
+        box.appendChild(el('div', { class:'history-line' }, [
+          el('span', { text:e.name }), el('span', { class:'n mono', text:String(e.count) })
+        ]));
+      });
+      wrap.appendChild(box);
+    });
+    return wrap;
+  }
+
+  function renderAllTime(){
+    const wrap = el('div');
+    const totals = allTimeTotals();
+    if(totals.length === 0){
+      wrap.appendChild(el('div', { class:'empty', text:'Totals will appear here after you archive your first week.' }));
+      return wrap;
+    }
+    wrap.appendChild(el('div', { class:'alltime-row header-row' }, [
+      el('span', { text:'Account' }), el('span', { class:'num', text:'Total' }),
+      el('span', { class:'num', text:'Weeks' }), el('span', { class:'num', text:'Avg' })
+    ]));
+    totals.forEach(t => {
+      wrap.appendChild(el('div', { class:'alltime-row' }, [
+        el('span', { text:t.name, title:t.name, style:'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' }),
+        el('span', { class:'num mono', text:String(t.total) }),
+        el('span', { class:'num mono', text:String(t.weeks) }),
+        el('span', { class:'num mono', text:t.avg.toFixed(1) })
+      ]));
+    });
+    return wrap;
+  }
+
+  function render(){
+    const root = document.getElementById('app-root');
+    root.innerHTML = '';
+    root.appendChild(renderHeader());
+    root.appendChild(renderTabs());
+    if(activeTab === 'queue') root.appendChild(renderQueue());
+    else if(activeTab === 'history') root.appendChild(renderHistory());
+    else root.appendChild(renderAllTime());
+  }
+
+  (async function init(){
+    await loadState();
+    render();
+  })();
+})();
+</script>
+</body>
+</html>
