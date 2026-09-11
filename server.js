@@ -127,6 +127,35 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
+app.post('/api/auth/admin-reset', async (req, res) => {
+  try {
+    const ADMIN_RESET_KEY = process.env.ADMIN_RESET_KEY;
+    if (!ADMIN_RESET_KEY) {
+      return res.status(500).json({ error: 'Admin reset is not configured (ADMIN_RESET_KEY is not set on the server)' });
+    }
+    const { username: rawUsername, newPassword, adminKey } = req.body || {};
+    if (!adminKey || adminKey !== ADMIN_RESET_KEY) {
+      return res.status(401).json({ error: 'Incorrect admin key' });
+    }
+    const username = normalizeUsername(rawUsername);
+    const password = String(newPassword || '');
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and new password are required' });
+    }
+    const db = await getDb();
+    const users = db.collection(USERS_COLLECTION);
+    const user = await users.findOne({ _id: username });
+    if (!user) return res.status(404).json({ error: 'No account with that username' });
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    await users.updateOne({ _id: username }, { $set: { passwordHash } });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Reset failed', detail: err.message });
+  }
+});
+
 // ---------- Per-user tracker data ----------
 
 app.get('/api/kv', requireAuth, async (req, res) => {

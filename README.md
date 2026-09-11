@@ -14,7 +14,10 @@
 5. Also add a `JWT_SECRET` environment variable — any random string works (e.g. generate one with
    `openssl rand -hex 32`). This signs login sessions; without it, everyone gets logged out whenever
    the server restarts.
-6. Deploy. Pxxl gives you a live URL — open it from any device to use the same synced tracker.
+6. Also add an `ADMIN_RESET_KEY` environment variable — another random string, kept private to you.
+   This is what lets you reset anyone's password from the "Forgot password?" link on the login screen
+   (enter their username, a new password, and this key). Without it set, that link won't work.
+7. Deploy. Pxxl gives you a live URL — open it from any device to use the same synced tracker.
 
 ## Accounts & multi-user
 
@@ -44,3 +47,7 @@
 - Restoring a benched account is **permanent**: it brings the original back and deletes whatever
   temporary account was occupying the slot (click Restore twice to confirm). There's no swapping back
   to the temporary account once restored.
+- Each row has an **In / Out** badge — click it to mark whether you're currently logged into that
+  email/TRAC account. Purely a manual indicator; it doesn't check anything automatically.
+- Forgot your password? Use "Forgot password?" on the login screen — it needs the `ADMIN_RESET_KEY`
+  you set in step 6 above, so only you can reset a password (yours or the other person's).
