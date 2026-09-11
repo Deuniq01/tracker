@@ -152,7 +152,11 @@
 
   async function apiGet(key){
     const res = await fetch('/api/kv?key=' + key);
-    if(!res.ok) throw new Error('fetch failed');
+    if(!res.ok){
+      let detail = `HTTP ${res.status}`;
+      try{ const body = await res.json(); detail = body.detail || body.error || detail; }catch(e){}
+      throw new Error(detail);
+    }
     const data = await res.json();
     return data.value;
   }
@@ -162,7 +166,11 @@
       headers:{ 'Content-Type':'application/json' },
       body: JSON.stringify({ key, value })
     });
-    if(!res.ok) throw new Error('save failed');
+    if(!res.ok){
+      let detail = `HTTP ${res.status}`;
+      try{ const body = await res.json(); detail = body.detail || body.error || detail; }catch(e){}
+      throw new Error(detail);
+    }
   }
 
   async function loadState(){
@@ -177,7 +185,7 @@
       if(!remoteState) await saveState();
       syncError = null;
     }catch(e){
-      syncError = 'Could not reach the sync API — check that Vercel KV is connected to this deployment.';
+      syncError = `Could not reach the tracker's database: ${e.message}. Check that MONGODB_URI is set correctly in Pxxl's environment variables.`;
       state = state || { weekStart: todayISO(), accounts: [] };
       history = history || [];
     }
@@ -186,12 +194,12 @@
   async function saveState(){
     saving = true; render();
     try{ await apiSet('state', state); syncError = null; }
-    catch(e){ syncError = 'Could not save — changes may not sync to other devices.'; }
+    catch(e){ syncError = `Could not save: ${e.message}. Changes may not sync to other devices.`; }
     saving = false; render();
   }
   async function saveHistory(){
     try{ await apiSet('history', history); }
-    catch(e){ syncError = 'Could not save history.'; }
+    catch(e){ syncError = `Could not save history: ${e.message}`; }
   }
 
   function statusClass(count){
