@@ -121,16 +121,6 @@
 (function(){
   const TARGET = 10;
 
-  const SEED_ACCOUNTS = [
-    [1,"ifydiv2009@yahoo.com"],[2,"emmaoteh15@gmail.com"],[3,"ojeabulumaureen@gmail.com"],
-    [4,"Otiphill@yahoo.com"],[5,"idowudimu@gmail.com"],[6,"Idongesitedagha@gmail.com"],
-    [7,"mariamomolola888@gmail.com"],[8,"adediranelumaro@gmail.com"],[9,"khadijatolokodana2480@gmail.com"],
-    [10,"zainabomolayo1021@gmail.com"],[11,"aocangel@yahoo.com"],[12,"ohanejeebere@gmail.com"],
-    [13,"orahchima@yahoo.com"],[14,"Stellaaruoture25@gmail.com"],[15,"alexandranesy88care@gmail.com"],
-    [16,"ekarchi1212@gmail.com"],[17,"Asquare53@yahoo.co.uk"],[18,"u.onekutu@gmail.com"],
-    [19,"Millicentfrimpong706@gmail.com"],[20,"ujuezeifeoma@gmail.com"],[21,"mhodanu3@gmail.com"]
-  ];
-
   function uid(){ return 'a_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
   function todayISO(){ return new Date().toISOString().slice(0,10); }
   function formatDate(iso){
@@ -150,8 +140,76 @@
   let syncError = null;
   let saving = false;
 
+  const AUTH_KEY = 'tracker_auth_v1';
+  let authToken = null;
+  let authUsername = null;
+  let authMode = 'login'; // 'login' | 'signup'
+  let authError = null;
+  let authBusy = false;
+  let authFormUsername = '';
+  let authFormPassword = '';
+
+  function loadStoredAuth(){
+    try{
+      const raw = localStorage.getItem(AUTH_KEY);
+      if(!raw) return;
+      const parsed = JSON.parse(raw);
+      authToken = parsed.token || null;
+      authUsername = parsed.username || null;
+    }catch(e){ /* ignore */ }
+  }
+  function storeAuth(token, username){
+    authToken = token; authUsername = username;
+    try{ localStorage.setItem(AUTH_KEY, JSON.stringify({ token, username })); }catch(e){}
+  }
+  function clearAuth(){
+    authToken = null; authUsername = null;
+    state = null; history = [];
+    try{ localStorage.removeItem(AUTH_KEY); }catch(e){}
+  }
+
+  async function authRequest(path, body){
+    const res = await fetch(path, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if(!res.ok){ throw new Error(data.error || `HTTP ${res.status}`); }
+    return data;
+  }
+
+  async function doLogin(){
+    authError = null; authBusy = true; render();
+    try{
+      const data = await authRequest('/api/auth/login', { username:authFormUsername, password:authFormPassword });
+      storeAuth(data.token, data.username);
+      authFormPassword = '';
+      await loadState();
+    }catch(e){ authError = e.message; }
+    authBusy = false; render();
+  }
+  async function doSignup(){
+    authError = null; authBusy = true; render();
+    try{
+      const data = await authRequest('/api/auth/signup', { username:authFormUsername, password:authFormPassword });
+      storeAuth(data.token, data.username);
+      authFormPassword = '';
+      await loadState();
+    }catch(e){ authError = e.message; }
+    authBusy = false; render();
+  }
+  function doLogout(){
+    clearAuth();
+    authFormUsername = ''; authFormPassword = ''; authError = null;
+    render();
+  }
+
   async function apiGet(key){
-    const res = await fetch('/api/kv?key=' + key);
+    const res = await fetch('/api/kv?key=' + key, {
+      headers: authToken ? { 'Authorization': 'Bearer ' + authToken } : {}
+    });
+    if(res.status === 401){ clearAuth(); throw new Error('Session expired — please log in again'); }
     if(!res.ok){
       let detail = `HTTP ${res.status}`;
       try{ const body = await res.json(); detail = body.detail || body.error || detail; }catch(e){}
@@ -163,9 +221,13 @@
   async function apiSet(key, value){
     const res = await fetch('/api/kv', {
       method:'POST',
-      headers:{ 'Content-Type':'application/json' },
+      headers:{
+        'Content-Type':'application/json',
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      },
       body: JSON.stringify({ key, value })
     });
+    if(res.status === 401){ clearAuth(); throw new Error('Session expired — please log in again'); }
     if(!res.ok){
       let detail = `HTTP ${res.status}`;
       try{ const body = await res.json(); detail = body.detail || body.error || detail; }catch(e){}
@@ -177,15 +239,12 @@
     try{
       const remoteState = await apiGet('state');
       const remoteHistory = await apiGet('history');
-      state = remoteState || {
-        weekStart: todayISO(),
-        accounts: SEED_ACCOUNTS.map(([number,name]) => ({ id: uid(), number, name, count:0, pinned:false, pinnedAt:0, bench:[] }))
-      };
+      state = remoteState || { weekStart: todayISO(), accounts: [] };
       history = remoteHistory || [];
       if(!remoteState) await saveState();
       syncError = null;
     }catch(e){
-      syncError = `Could not reach the tracker's database: ${e.message}. Check that MONGODB_URI is set correctly in Pxxl's environment variables.`;
+      syncError = `Could not reach the tracker's database: ${e.message}`;
       state = state || { weekStart: todayISO(), accounts: [] };
       history = history || [];
     }
@@ -349,7 +408,15 @@
           const input = el('input', { type:'date', value: state.weekStart });
           input.addEventListener('change', async (e) => { state.weekStart = e.target.value; await saveState(); render(); });
           return input;
-        })()
+        })(),
+        document.createTextNode('  •  '),
+        el('span', { text: authUsername || '' , style:'color:var(--muted);' }),
+        document.createTextNode(' '),
+        el('button', {
+          text:'Log out',
+          style:'background:none;border:none;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:0;',
+          onclick: doLogout
+        })
       ]),
       el('div', { class:'sync-note' + (syncError ? ' err' : ''), text: syncError ? syncError : (saving ? 'Syncing…' : 'Synced') }),
       el('div', { class:'progress-wrap' }, [
@@ -555,9 +622,69 @@
     return wrap;
   }
 
+  function renderAuthScreen(){
+    const wrap = el('div', { style:'max-width:340px;margin:60px auto 0;' });
+    wrap.appendChild(el('h1', { text:'Application Queue', style:'font-size:22px;font-weight:700;margin:0 0 4px;' }));
+    wrap.appendChild(el('div', { style:'font-size:13px;color:var(--muted);margin-bottom:20px;', text: authMode === 'login' ? 'Log in to your queue' : 'Create an account' }));
+
+    const card = el('div', { style:'background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;' });
+
+    const userInput = el('input', {
+      type:'text', placeholder:'Username', value:authFormUsername,
+      style:'width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;margin-bottom:10px;font-family:"IBM Plex Sans",sans-serif;'
+    });
+    userInput.addEventListener('input', e => { authFormUsername = e.target.value; });
+
+    const passInput = el('input', {
+      type:'password', placeholder:'Password', value:authFormPassword,
+      style:'width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;margin-bottom:12px;font-family:"IBM Plex Sans",sans-serif;'
+    });
+    passInput.addEventListener('input', e => { authFormPassword = e.target.value; });
+    passInput.addEventListener('keydown', e => { if(e.key === 'Enter'){ authMode === 'login' ? doLogin() : doSignup(); } });
+
+    const submitBtn = el('button', {
+      text: authBusy ? 'Please wait…' : (authMode === 'login' ? 'Log in' : 'Create account'),
+      style:'width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;',
+      onclick: () => { if(!authBusy){ authMode === 'login' ? doLogin() : doSignup(); } }
+    });
+    if(authBusy) submitBtn.disabled = true;
+
+    card.appendChild(userInput);
+    card.appendChild(passInput);
+    card.appendChild(submitBtn);
+
+    if(authError){
+      card.appendChild(el('div', { style:'color:var(--red);font-size:12px;margin-top:10px;', text:authError }));
+    }
+
+    wrap.appendChild(card);
+
+    const switchLine = el('div', { style:'text-align:center;margin-top:14px;font-size:12.5px;color:var(--muted);' });
+    if(authMode === 'login'){
+      switchLine.appendChild(document.createTextNode("Don't have an account? "));
+      switchLine.appendChild(el('button', {
+        text:'Sign up', style:'background:none;border:none;color:var(--accent-ink);font-weight:600;cursor:pointer;padding:0;text-decoration:underline;',
+        onclick: () => { authMode = 'signup'; authError = null; render(); }
+      }));
+    } else {
+      switchLine.appendChild(document.createTextNode('Already have an account? '));
+      switchLine.appendChild(el('button', {
+        text:'Log in', style:'background:none;border:none;color:var(--accent-ink);font-weight:600;cursor:pointer;padding:0;text-decoration:underline;',
+        onclick: () => { authMode = 'login'; authError = null; render(); }
+      }));
+    }
+    wrap.appendChild(switchLine);
+
+    return wrap;
+  }
+
   function render(){
     const root = document.getElementById('app-root');
     root.innerHTML = '';
+    if(!authToken){
+      root.appendChild(renderAuthScreen());
+      return;
+    }
     root.appendChild(renderHeader());
     root.appendChild(renderTabs());
     if(activeTab === 'queue') root.appendChild(renderQueue());
@@ -566,7 +693,10 @@
   }
 
   (async function init(){
-    await loadState();
+    loadStoredAuth();
+    if(authToken){
+      await loadState();
+    }
     render();
   })();
 })();

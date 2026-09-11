@@ -11,7 +11,20 @@
    (`MONGODB_URI`, `MONGO_URL`, `DATABASE_URL`) so it should pick it up automatically. If your
    Pxxl dashboard shows a different name, add `MONGODB_URI=<that value>` yourself in the
    project's environment variables.
-5. Deploy. Pxxl gives you a live URL — open it from any device to use the same synced tracker.
+5. Also add a `JWT_SECRET` environment variable — any random string works (e.g. generate one with
+   `openssl rand -hex 32`). This signs login sessions; without it, everyone gets logged out whenever
+   the server restarts.
+6. Deploy. Pxxl gives you a live URL — open it from any device to use the same synced tracker.
+
+## Accounts & multi-user
+
+- The app now requires logging in. The **first person to ever sign up** automatically inherits any
+  existing tracker data (so your current 21 accounts and history aren't lost).
+- Anyone who signs up after that gets a **blank** tracker — their own accounts and history, completely
+  separate from yours. Share the URL and have them create their own username/password.
+- This is intentionally lightweight (as requested) — no email verification, no password reset flow,
+  no rate limiting. Passwords are hashed with bcrypt and sessions use a signed token, which is enough
+  to keep two people's data separate without being a hassle to set up.
 
 ## Files
 
