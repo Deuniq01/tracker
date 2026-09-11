@@ -274,12 +274,14 @@
   }
 
   async function restoreFromBench(id, benchIdx){
+    // Restoring brings the benched account back and permanently discards
+    // whatever temporary account was occupying the slot — no swap-back.
     state.accounts = state.accounts.map(a => {
       if(a.id !== id) return a;
       const entry = a.bench[benchIdx];
       if(!entry) return a;
-      const newBench = [{ name:a.name, count:a.count }, ...a.bench.filter((_,i) => i !== benchIdx)];
-      return { ...a, name:entry.name, count:entry.count, bench:newBench };
+      const remainingBench = a.bench.filter((_,i) => i !== benchIdx);
+      return { ...a, name:entry.name, count:entry.count, bench:remainingBench };
     });
     await saveState();
     render();
@@ -438,7 +440,22 @@
       a.bench.forEach((entry, idx) => {
         benchWrap.appendChild(el('div', { class:'bench-item' }, [
           el('span', { text:`${entry.name} (${entry.count} logged)` }),
-          el('button', { text:'Restore', onclick: () => restoreFromBench(a.id, idx) })
+          el('button', {
+            text:'Restore',
+            title:'Brings this account back and permanently deletes the current temporary account',
+            onclick: () => {
+              if(confirmingRemoveId !== `bench-${a.id}-${idx}`){
+                confirmingRemoveId = `bench-${a.id}-${idx}`;
+                render();
+                return;
+              }
+              confirmingRemoveId = null;
+              restoreFromBench(a.id, idx);
+            }
+          }),
+          confirmingRemoveId === `bench-${a.id}-${idx}`
+            ? el('span', { style:'font-size:11px;color:var(--red);margin-left:6px;', text:`This deletes "${a.name}" permanently — click Restore again to confirm.` })
+            : null
         ]));
       });
       rowEl.appendChild(benchWrap);
