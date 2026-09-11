@@ -316,7 +316,7 @@
       render();
       return;
     }
-    state.accounts.push({ id: uid(), number:num, name:trimmed, count:0, pinned:false, pinnedAt:0, bench:[], loggedIn:true });
+    state.accounts.push({ id: uid(), number:num, name:trimmed, count:0, pinned:false, pinnedAt:0, bench:[], loggedIn:false });
     newAccountName = ''; newAccountNumber = ''; addWarning = null;
     await saveState();
     render();
@@ -362,7 +362,7 @@
     state.accounts = state.accounts.map(a => {
       if(a.id !== id) return a;
       const bench = [{ name:a.name, count:a.count }, ...a.bench];
-      return { ...a, name:trimmed, count:0, bench, loggedIn:true };
+      return { ...a, name:trimmed, count:0, bench, loggedIn:false };
     });
     swappingId = null; swapValue = '';
     await saveState();
@@ -377,7 +377,7 @@
       const entry = a.bench[benchIdx];
       if(!entry) return a;
       const remainingBench = a.bench.filter((_,i) => i !== benchIdx);
-      return { ...a, name:entry.name, count:entry.count, bench:remainingBench, loggedIn:true };
+      return { ...a, name:entry.name, count:entry.count, bench:remainingBench, loggedIn:false };
     });
     await saveState();
     render();
