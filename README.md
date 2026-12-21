@@ -1,4 +1,18 @@
-# Application Queue Tracker (Pxxl + MongoDB version)
+# Application Queue Tracker (Express + MongoDB version)
+
+## Deploy on Vercel
+
+1. Import the repo in Vercel (or connect the existing `tracker` project to this GitHub repo).
+   `vercel.json` pins the framework to `express`, and `server.js` exports the Express app, so
+   Vercel runs the whole server (static frontend + `/api/*` routes) as one Function.
+2. In the Vercel project → **Settings → Environment Variables**, add:
+   - `MONGODB_URI` — your MongoDB connection string (Atlas or any MongoDB host)
+   - `JWT_SECRET` — any random string (e.g. `openssl rand -hex 32`); signs login sessions
+   - `ADMIN_RESET_KEY` — a private random string used by the "Forgot password?" reset flow
+   - `MONGODB_DB` — optional, defaults to `tracker`
+3. Make sure the project's Framework Preset is **Express** (or "Other") and that no custom
+   Output Directory is set — the app serves `public/index.html` itself.
+4. Deploy. The frontend is served at `/`, and login/signup call `/api/auth/*` on the same domain.
 
 ## Deploy on Pxxl
 

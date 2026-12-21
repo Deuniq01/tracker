@@ -192,4 +192,13 @@ app.post('/api/kv', requireAuth, async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Application Queue tracker listening on port ${PORT}`));
+
+// Export the Express app so Vercel can run it as a single Function (it
+// imports this file and calls the exported handler directly). Only bind a
+// port when started directly with `node server.js` (local / Pxxl / any
+// long-running host) — Vercel stubs out app.listen() itself.
+module.exports = app;
+
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Application Queue tracker listening on port ${PORT}`));
+}
